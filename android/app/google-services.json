@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "814599236058",
+    "project_id": "simple-fees-tracker",
+    "storage_bucket": "simple-fees-tracker.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:814599236058:android:4f8ae6687f35beb44838e3",
+        "android_client_info": {
+          "package_name": "com.example.rapid_fare"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "814599236058-hpfu85mcukgbcr2hq8fc0h822n20r0p4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAdxHFtNfJ0lSeSSaeYNJ6yebCyxBIbu9M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "814599236058-hpfu85mcukgbcr2hq8fc0h822n20r0p4.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "814599236058-r8tigd89fs44b63d4g57hkidf0ibkdr1.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.rapidFare"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

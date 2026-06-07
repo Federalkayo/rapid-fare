@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Rapid Fare — Flutter Dev Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Sora:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --primary: #ff6b00;
+    --primary-dim: #a04100;
+    --surface: #0f0f0f;
+    --surface-2: #181818;
+    --surface-3: #222222;
+    --surface-4: #2a2a2a;
+    --border: #2e2e2e;
+    --text: #f0f0f0;
+    --text-dim: #888;
+    --text-muted: #555;
+    --green: #4caf50;
+    --token-ok: #4caf50;
+    --token-warn: #ff9800;
+    --token-bad: #f44336;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Sora', sans-serif;
+    background: var(--surface);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── TOPBAR ── */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .topbar-brand { display: flex; align-items: center; gap: 10px; }
+  .topbar-logo {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .topbar-title { font-size: 14px; font-weight: 600; }
+  .topbar-sub { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+  .token-meter {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px; color: var(--text-dim);
+  }
+  .token-bar-wrap {
+    width: 120px; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden;
+  }
+  .token-bar {
+    height: 100%; border-radius: 3px;
+    background: var(--token-ok);
+    transition: width 0.4s ease, background 0.4s ease;
+  }
+  .token-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+
+  /* ── LAYOUT ── */
+  .layout { display: flex; flex: 1; overflow: hidden; }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    width: 220px; flex-shrink: 0;
+    background: var(--surface-2);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .sidebar-section { padding: 14px 14px 6px; }
+  .sidebar-label {
+    font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--text-muted); margin-bottom: 6px; font-weight: 600;
+  }
+  .file-btn {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 9px; border-radius: 7px; cursor: pointer;
+    font-size: 12px; color: var(--text-dim);
+    background: none; border: none; width: 100%; text-align: left;
+    transition: background 0.15s, color 0.15s;
+  }
+  .file-btn:hover { background: var(--surface-3); color: var(--text); }
+  .file-btn.active { background: rgba(255,107,0,0.12); color: var(--primary); }
+  .file-btn.loaded { color: var(--text); }
+  .file-btn .dot {
+    width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+    background: var(--border);
+    transition: background 0.2s;
+  }
+  .file-btn.loaded .dot { background: var(--green); }
+  .file-btn.active .dot { background: var(--primary); }
+  .file-icon { font-size: 13px; flex-shrink: 0; }
+
+  .ctx-summary {
+    margin: 10px 14px 0;
+    background: var(--surface-3);
+    border-radius: 8px; padding: 10px;
+    font-size: 11px; color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .ctx-summary-title { font-size: 10px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px; }
+  .ctx-chip {
+    display: inline-block; background: rgba(255,107,0,0.15);
+    color: var(--primary); border-radius: 4px;
+    padding: 2px 6px; font-size: 10px; margin: 2px 2px 0 0;
+  }
+  .clear-ctx {
+    margin: 8px 14px 14px;
+    width: calc(100% - 28px);
+    padding: 7px; border-radius: 7px;
+    background: none; border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 11px; cursor: pointer;
+    font-family: 'Sora', sans-serif;
+    transition: all 0.15s;
+  }
+  .clear-ctx:hover { border-color: #f44336; color: #f44336; }
+
+  /* ── MAIN CHAT ── */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .chat-area {
+    flex: 1; overflow-y: auto; padding: 20px;
+    display: flex; flex-direction: column; gap: 16px;
+    scroll-behavior: smooth;
+  }
+  .chat-area::-webkit-scrollbar { width: 4px; }
+  .chat-area::-webkit-scrollbar-track { background: transparent; }
+  .chat-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .msg { display: flex; gap: 10px; max-width: 800px; }
+  .msg.user { flex-direction: row-reverse; align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .msg-avatar {
+    width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; margin-top: 2px;
+  }
+  .msg.user .msg-avatar { background: rgba(255,107,0,0.2); }
+  .msg.assistant .msg-avatar { background: var(--surface-3); }
+  .msg-bubble {
+    padding: 10px 14px; border-radius: 12px;
+    font-size: 13px; line-height: 1.65;
+  }
+  .msg.user .msg-bubble {
+    background: rgba(255,107,0,0.15);
+    border: 1px solid rgba(255,107,0,0.25);
+    border-top-right-radius: 4px;
+  }
+  .msg.assistant .msg-bubble {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-top-left-radius: 4px;
+  }
+  .msg-bubble pre {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px; padding: 12px;
+    overflow-x: auto; margin: 8px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px; line-height: 1.6;
+  }
+  .msg-bubble code:not(pre code) {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px; padding: 1px 5px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11.5px;
+  }
+  .msg-meta {
+    font-size: 10px; color: var(--text-muted);
+    margin-top: 4px; display: flex; gap: 8px;
+  }
+  .msg.user .msg-meta { justify-content: flex-end; }
+  .token-badge {
+    background: var(--surface-3); border-radius: 4px;
+    padding: 1px 5px; font-family: 'JetBrains Mono', monospace;
+  }
+  .ctx-badge {
+    background: rgba(255,107,0,0.1); color: var(--primary);
+    border-radius: 4px; padding: 1px 5px;
+  }
+
+  /* ── WELCOME ── */
+  .welcome {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 20px;
+    text-align: center; padding: 40px;
+  }
+  .welcome-icon {
+    width: 60px; height: 60px; border-radius: 16px;
+    background: rgba(255,107,0,0.15); border: 1px solid rgba(255,107,0,0.3);
+    display: flex; align-items: center; justify-content: center; font-size: 28px;
+  }
+  .welcome h2 { font-size: 20px; font-weight: 600; }
+  .welcome p { font-size: 13px; color: var(--text-dim); max-width: 420px; line-height: 1.6; }
+  .suggestion-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 520px; width: 100%; }
+  .suggestion {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 11px 13px; cursor: pointer;
+    font-size: 12px; color: var(--text-dim); text-align: left;
+    transition: all 0.15s; line-height: 1.5;
+  }
+  .suggestion:hover { border-color: var(--primary); color: var(--text); background: var(--surface-3); }
+  .suggestion strong { display: block; color: var(--text); font-size: 12px; margin-bottom: 2px; }
+
+  /* ── INPUT BAR ── */
+  .input-bar {
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    flex-shrink: 0;
+  }
+  .input-row { display: flex; gap: 10px; align-items: flex-end; }
+  .input-wrap {
+    flex: 1; background: var(--surface-3);
+    border: 1px solid var(--border); border-radius: 10px;
+    display: flex; align-items: flex-end; padding: 10px 12px; gap: 8px;
+    transition: border-color 0.2s;
+  }
+  .input-wrap:focus-within { border-color: rgba(255,107,0,0.5); }
+  #user-input {
+    flex: 1; background: none; border: none; outline: none;
+    color: var(--text); font-family: 'Sora', sans-serif; font-size: 13px;
+    resize: none; max-height: 120px; line-height: 1.5;
+  }
+  #user-input::placeholder { color: var(--text-muted); }
+  .send-btn {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: var(--primary); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: opacity 0.15s;
+    font-size: 16px;
+  }
+  .send-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .send-btn:hover:not(:disabled) { opacity: 0.85; }
+  .input-hint { font-size: 10px; color: var(--text-muted); margin-top: 6px; }
+
+  /* ── LOADING ── */
+  .typing { display: flex; gap: 4px; padding: 4px 0; align-items: center; }
+  .typing span {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted);
+    animation: bounce 1.2s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%,60%,100% { transform: translateY(0); }
+    30% { transform: translateY(-5px); }
+  }
+
+  /* ── SCROLLBAR ── */
+  .sidebar::-webkit-scrollbar { width: 3px; }
+  .sidebar::-webkit-scrollbar-track { background: transparent; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--border); }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="topbar-brand">
+    <div class="topbar-logo">🍊</div>
+    <div>
+      <div class="topbar-title">Rapid Fare — Dev Assistant</div>
+      <div class="topbar-sub">Flutter · Riverpod · Firebase · ImageKit</div>
+    </div>
+  </div>
+  <div class="token-meter">
+    <span>Context</span>
+    <div class="token-bar-wrap"><div class="token-bar" id="token-bar" style="width:0%"></div></div>
+    <span class="token-count" id="token-display">0 / 90k</span>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Screens (load on demand)</div>
+      <button class="file-btn" data-file="home" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🏠</span> Home Screen
+      </button>
+      <button class="file-btn" data-file="login" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🔐</span> Login Screen
+      </button>
+      <button class="file-btn" data-file="signup" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">📝</span> Sign Up Screen
+      </button>
+      <button class="file-btn" data-file="splash" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">✨</span> Splash Screen
+      </button>
+      <button class="file-btn" data-file="onboarding" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🚀</span> Onboarding
+      </button>
+      <button class="file-btn" data-file="restaurant" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🍽️</span> Restaurant Details
+      </button>
+      <button class="file-btn" data-file="food_details" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🍜</span> Food Details
+      </button>
+      <button class="file-btn" data-file="cart" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🛒</span> Cart Screen
+      </button>
+      <button class="file-btn" data-file="checkout" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">💳</span> Checkout
+      </button>
+      <button class="file-btn" data-file="tracking" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">📍</span> Order Tracking
+      </button>
+      <button class="file-btn" data-file="profile" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">👤</span> Profile Screen
+      </button>
+    </div>
+
+    <div class="sidebar-section" style="margin-top: 6px;">
+      <div class="sidebar-label">Architecture</div>
+      <button class="file-btn" data-file="arch" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🏗️</span> Project Structure
+      </button>
+      <button class="file-btn" data-file="theme" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🎨</span> Design Tokens
+      </button>
+      <button class="file-btn" data-file="firebase" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🔥</span> Firebase Schema
+      </button>
+      <button class="file-btn" data-file="imagekit" onclick="toggleFile(this)">
+        <span class="dot"></span><span class="file-icon">🖼️</span> ImageKit Setup
+      </button>
+    </div>
+
+    <div class="ctx-summary" id="ctx-summary" style="display:none">
+      <div class="ctx-summary-title">Loaded in context</div>
+      <div id="ctx-chips"></div>
+    </div>
+    <button class="clear-ctx" onclick="clearContext()" style="margin-top: auto;">⊗ Clear context</button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="chat-area" id="chat-area">
+
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">🍊</div>
+        <h2>Rapid Fare Dev Assistant</h2>
+        <p>Ask anything about your Flutter app. Load only the screens you need in the sidebar to keep context lean — each screen costs ~800–1,200 tokens.</p>
+        <div class="suggestion-grid">
+          <div class="suggestion" onclick="sendSuggestion(this)">
+            <strong>Generate HomeScreen widget</strong>
+            Convert the home screen design to Flutter + Riverpod
+          </div>
+          <div class="suggestion" onclick="sendSuggestion(this)">
+            <strong>Auth flow with Firebase</strong>
+            Email/password login + signup with error handling
+          </div>
+          <div class="suggestion" onclick="sendSuggestion(this)">
+            <strong>CartProvider with Riverpod</strong>
+            StateNotifier for add/remove/update cart items
+          </div>
+          <div class="suggestion" onclick="sendSuggestion(this)">
+            <strong>ImageKit integration</strong>
+            Upload and serve food images with transformations
+          </div>
+          <div class="suggestion" onclick="sendSuggestion(this)">
+            <strong>Restaurant Firestore model</strong>
+            Data model + repository layer for restaurants
+          </div>
+          <div class="suggestion" onclick="sendSuggestion(this)">
+            <strong>app_theme.dart</strong>
+            Full Material 3 theme from the Rapid Fare design tokens
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="input-bar">
+      <div class="input-row">
+        <div class="input-wrap">
+          <textarea id="user-input" rows="1" placeholder="Ask about a screen, provider, Firebase model…" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        </div>
+        <button class="send-btn" id="send-btn" onclick="sendMessage()" title="Send">➤</button>
+      </div>
+      <div class="input-hint">Tip: load only the screens relevant to your question to save tokens · Shift+Enter for newline</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ────────────────────────────────────────────────────────────────────
+const MAX_TOKENS = 90000;
+let usedTokens = 0;
+let loadedFiles = {}; // key → {label, content}
+let chatHistory = []; // {role, content}
+let isLoading = false;
+
+// ─── DESIGN SYSTEM (from DESIGN.md) ──────────────────────────────────────────
+const DESIGN_SYSTEM = `# Rapid Fare — Design System
+
+## Brand: Rapid Fare / "Crave"
+Efficient, energetic, dependable. Targets urban professionals & students.
+
+## Colors
+- primary: #a04100
+- primary-container (CTA orange): #ff6b00
+- on-primary: #ffffff
+- background / surface: #f9f9f9
+- on-surface: #1a1c1c
+- on-surface-variant: #5a4136
+- surface-container: #eeeeee
+- outline: #8e7164
+- outline-variant: #e2bfb0
+- tertiary (green/eco): #1b6d24
+- error: #ba1a1a
+
+## Typography — Inter font
+- Display LG: 45px/700
+- Headline LG: 32px/600 | mobile: 24px/600
+- Title LG: 22px/500 | Title MD: 16px/500
+- Body LG: 16px/400 | Body MD: 14px/400
+- Label LG: 14px/500 | Label SM: 11px/500
+
+## Spacing (4px grid)
+- xs:4, sm:8, md:16, lg:24, xl:32
+- margin-mobile: 16px, gutter-mobile: 12px
+
+## Border Radius
+- sm: 4px, DEFAULT: 8px, md: 12px, lg: 16px, xl: 24px, full: pill
+
+## Components
+- Primary Button: #ff6b00 bg, white text, pill-shape
+- Secondary Button: white bg, orange border/text
+- Cards: 8px radius, white surface, soft shadow (y:2, blur:4, rgba(0,0,0,0.05))
+- Chips: gray bg, 8px radius, active = orange
+- Search: pill-shape, #eeeeee bg
+- Bottom Nav: Material 3 tonal pill on active`;
+
+// ─── FILE DEFINITIONS ─────────────────────────────────────────────────────────
+const FILE_DEFS = {
+  home: { label: "Home Screen", tokens: 1100 },
+  login: { label: "Login Screen", tokens: 900 },
+  signup: { label: "Sign Up Screen", tokens: 850 },
+  splash: { label: "Splash Screen", tokens: 600 },
+  onboarding: { label: "Onboarding", tokens: 750 },
+  restaurant: { label: "Restaurant Details", tokens: 1050 },
+  food_details: { label: "Food Details", tokens: 950 },
+  cart: { label: "Cart Screen", tokens: 950 },
+  checkout: { label: "Checkout Screen", tokens: 900 },
+  tracking: { label: "Order Tracking", tokens: 850 },
+  profile: { label: "Profile Screen", tokens: 800 },
+  arch: { label: "Project Structure", tokens: 500 },
+  theme: { label: "Design Tokens", tokens: 700 },
+  firebase: { label: "Firebase Schema", tokens: 600 },
+  imagekit: { label: "ImageKit Setup", tokens: 400 },
+};
+
+const STATIC_CONTENT = {
+  arch: `# Flutter Project Structure (lib/)
+\`\`\`
+lib/
+├── core/
+│   ├── theme/app_theme.dart         # Material 3 + Rapid Fare tokens
+│   ├── router/app_router.dart       # GoRouter setup
+│   ├── constants/app_constants.dart  # API keys, endpoints
+│   └── widgets/
+│       ├── custom_button.dart       # Primary/secondary buttons
+│       ├── custom_textfield.dart    # Branded input fields
+│       └── loading_widget.dart      # Shimmer/spinner
+├── features/
+│   ├── auth/
+│   │   ├── screens/ (login_screen.dart, signup_screen.dart)
+│   │   ├── providers/auth_provider.dart   # Riverpod StateNotifier
+│   │   └── models/user_model.dart
+│   ├── home/
+│   │   ├── screens/home_screen.dart
+│   │   ├── providers/restaurants_provider.dart
+│   │   └── widgets/ (category_chip, restaurant_card, food_card)
+│   ├── restaurant/
+│   │   ├── screens/ (restaurant_details_screen, food_details_screen)
+│   │   └── models/ (restaurant_model, food_model)
+│   ├── cart/
+│   │   ├── screens/cart_screen.dart
+│   │   ├── providers/cart_provider.dart   # StateNotifier
+│   │   └── models/cart_item_model.dart
+│   ├── checkout/screens/checkout_screen.dart
+│   ├── tracking/screens/order_tracking_screen.dart
+│   └── profile/screens/profile_screen.dart
+└── main.dart
+\`\`\`
+
+## Stack
+- Flutter + Riverpod (StateNotifier + Provider)
+- Firebase Auth, Firestore, Storage
+- ImageKit for image CDN & transformations
+- GoRouter for navigation`,
+
+  theme: `# app_theme.dart — Rapid Fare Design Tokens
+\`\`\`dart
+import 'package:flutter/material.dart';
+
+class AppColors {
+  static const primary = Color(0xFFa04100);
+  static const primaryCTA = Color(0xFFff6b00);       // "Crave Orange"
+  static const onPrimary = Color(0xFFffffff);
+  static const primaryContainer = Color(0xFFff6b00);
+  static const onPrimaryContainer = Color(0xFF572000);
+  static const background = Color(0xFFf9f9f9);
+  static const surface = Color(0xFFf9f9f9);
+  static const surfaceContainer = Color(0xFFeeeeee);
+  static const onSurface = Color(0xFF1a1c1c);
+  static const onSurfaceVariant = Color(0xFF5a4136);
+  static const outline = Color(0xFF8e7164);
+  static const outlineVariant = Color(0xFFe2bfb0);
+  static const tertiary = Color(0xFF1b6d24);          // eco/healthy
+  static const error = Color(0xFFba1a1a);
+}
+
+class AppSpacing {
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 16.0;
+  static const lg = 24.0;
+  static const xl = 32.0;
+  static const marginMobile = 16.0;
+}
+
+class AppRadius {
+  static const sm = BorderRadius.all(Radius.circular(4));
+  static const md = BorderRadius.all(Radius.circular(8));
+  static const lg = BorderRadius.all(Radius.circular(12));
+  static const xl = BorderRadius.all(Radius.circular(16));
+  static const pill = BorderRadius.all(Radius.circular(9999));
+}
+\`\`\``,
+
+  firebase: `# Firebase Firestore Schema
+
+## Collections
+
+### users/{userId}
+\`\`\`
+{
+  uid: string,
+  displayName: string,
+  email: string,
+  phone: string,
+  photoUrl: string,          // ImageKit URL
+  defaultAddressId: string,
+  createdAt: Timestamp
+}
+\`\`\`
+
+### restaurants/{restaurantId}
+\`\`\`
+{
+  name: string,
+  cuisine: string[],          // ["Modern American", "Organic"]
+  rating: number,
+  deliveryTime: number,       // minutes
+  deliveryFee: number,
+  minOrder: number,
+  heroImageUrl: string,       // ImageKit URL
+  logoUrl: string,
+  isOpen: boolean,
+  location: GeoPoint,
+  address: string,
+  tags: string[]              // ["Under 20 mins", "Free Delivery"]
+}
+\`\`\`
+
+### restaurants/{restaurantId}/menuItems/{itemId}
+\`\`\`
+{
+  name: string,
+  description: string,
+  price: number,
+  imageUrl: string,           // ImageKit URL
+  category: string,
+  isAvailable: boolean,
+  isFeatured: boolean,
+  nutritionInfo: { calories: number, isVegetarian: bool }
+}
+\`\`\`
+
+### orders/{orderId}
+\`\`\`
+{
+  userId: string,
+  restaurantId: string,
+  items: [{ itemId, name, price, quantity, imageUrl }],
+  status: "pending"|"confirmed"|"preparing"|"out_for_delivery"|"delivered",
+  totalAmount: number,
+  deliveryAddress: { label, street, city, zip },
+  paymentMethod: string,
+  deliveryNotes: string,
+  createdAt: Timestamp,
+  estimatedDelivery: Timestamp
+}
+\`\`\`
+
+### carts/{userId}
+\`\`\`
+{
+  restaurantId: string,
+  items: [{ itemId, name, price, quantity, imageUrl }],
+  updatedAt: Timestamp
+}
+\`\`\``,
+
+  imagekit: `# ImageKit Integration
+
+## Setup
+\`\`\`yaml
+# pubspec.yaml
+dependencies:
+  imagekit_flutter: ^1.0.0
+  cached_network_image: ^3.3.0
+\`\`\`
+
+## Initialization (main.dart)
+\`\`\`dart
+ImageKit.init(
+  publicKey: 'your_public_key',
+  urlEndpoint: 'https://ik.imagekit.io/your_id',
+);
+\`\`\`
+
+## URL Transformations
+\`\`\`dart
+class ImageKitUrls {
+  static const _base = 'https://ik.imagekit.io/YOUR_ID';
+
+  // Restaurant hero: 800x400, smart crop
+  static String restaurantHero(String path) =>
+    '\$_base/\$path?tr=w-800,h-400,fo-auto,q-80';
+
+  // Food thumbnail: 300x300, face/object focus
+  static String foodThumb(String path) =>
+    '\$_base/\$path?tr=w-300,h-300,fo-auto,q-75';
+
+  // Food detail: 600x500, high quality
+  static String foodDetail(String path) =>
+    '\$_base/\$path?tr=w-600,h-500,fo-auto,q-85';
+
+  // User avatar: 80x80, circular
+  static String avatar(String path) =>
+    '\$_base/\$path?tr=w-80,h-80,r-max';
+}
+\`\`\`
+
+## CachedNetworkImage Widget
+\`\`\`dart
+CachedNetworkImage(
+  imageUrl: ImageKitUrls.foodThumb(item.imagePath),
+  placeholder: (ctx, url) => const ShimmerBox(),
+  errorWidget: (ctx, url, err) => const FoodPlaceholder(),
+  fit: BoxFit.cover,
+)
+\`\`\``,
+};
+
+// Screen content descriptions (summarized, not full HTML — token-efficient)
+const SCREEN_CONTENT = {
+  home: `# Home Screen Layout
+Top App Bar: user avatar (circle, 40px) + "Welcome back" + username / notifications icon.
+Location selector: location_on icon + "Downtown, Central Park" + expand_more.
+Search Bar: pill-shaped, #eeeeee bg, search icon left + tune filter button right.
+Category Chips: horizontal scroll — Pizza, Burger, Sushi, Indian, Salads, Desserts. Active = orange bg, white text.
+Section "Featured Restaurants": horizontal scroll of RestaurantCards.
+  RestaurantCard: full-width hero image, 8px radius container, restaurant name (title-lg), cuisine + price tier, star rating badge, delivery time + fee chips.
+Section "Popular Near You": vertical list of FoodCards.
+  FoodCard: horizontal — 80x80 food image | title, restaurant name, price | orange "+" add button.
+Bottom Navigation: Home (active/orange tonal), Search, Cart (badge), Profile.`,
+
+  login: `# Login Screen Layout
+Header: "Crave" brand title + restaurant icon.
+Hero image: full-width, 200px tall — warm restaurant interior photo.
+Heading: "Welcome Back" (headline-lg-mobile) + subtitle "Log in to satisfy your cravings today."
+Form:
+  Email input: mail icon + email field, outlined, rounded-md.
+  Password input: lock icon + password field + visibility toggle.
+  "Forgot Password?" link (right-aligned, primary color).
+Primary CTA: "Log In" — full-width, pill-shape, orange (#ff6b00).
+Divider: "or continue with"
+Social buttons: Google (outlined) + Apple (outlined).
+Footer: "Don't have an account? Sign Up" link.`,
+
+  signup: `# Sign Up Screen Layout
+Brand: "Crave" header + "Create your account to start ordering" subtitle.
+Form fields (each with icon + label):
+  - Full Name (person icon)
+  - Email (mail icon)
+  - Phone Number (phone_iphone icon)
+  - Password (lock icon + visibility toggle)
+  - Confirm Password (lock icon)
+Terms checkbox: "I agree to the Terms of Service and Privacy Policy" (required).
+Primary CTA: "Create Account" — full-width, pill, orange.
+Divider + Google/Apple social buttons.
+Footer: "Already have an account? Log In" link.`,
+
+  splash: `# Splash Screen Layout
+Centered layout, full-screen.
+Logo container: rounded square, orange bg, delivery_dining icon (48px, white, slightly rotated -3°).
+Decorative accent dot: small, orange, offset bottom-right.
+App name: "Rapid Fare" — display-lg, bold, primary color.
+Tagline: "Freshness Delivered Fast" — label-lg, secondary, uppercase, tracking-wide.
+Bottom: Material 3 linear progress loader (orange) + "Loading your appetite…" label.
+Background: subtle abstract grid pattern, opacity 0.03.`,
+
+  onboarding: `# Onboarding Screen Layout
+3-page carousel. Current page shown with dot indicators.
+Page 1 — "Delicious Meals Delivered": poke bowl hero image, headline + "Discover hundreds of restaurants and cuisines..." body text.
+Page 2 — "Track in Real-Time": map/tracking illustration, headline + tracking description.
+Page 3 — "Fast & Reliable Delivery": delivery illustration, headline + promise text.
+Navigation: Back button (left) + dot indicators (center) + Next/Get Started button (right, orange pill).
+Skip link: top-right corner.`,
+
+  restaurant: `# Restaurant Details Screen Layout
+Sticky Top Bar: back arrow + centered "Crave" brand + share + favorite icons.
+Hero: full-width 300px image with gradient overlay at bottom.
+Identity Card (floating, -mt-16, white card): restaurant name (headline-lg-mobile), cuisine + price tier, star rating badge (orange).
+Info row: schedule icon + "25-35 min" | local_shipping + "Free delivery" | star + "4.8 (200+)".
+Tab bar: Menu | Reviews | Info (underline indicator, orange active).
+Menu section: grouped by category (e.g., "Starters", "Mains"). Each item: 80x80 image, name (title-md), description (2 lines max), price, "+" add button.
+Bottom CTA: "View Cart (2 items) — $24.50" — sticky, full-width, orange pill.`,
+
+  food_details: `# Food Details Screen Layout
+Hero: full-height 397px food image with back + favorite buttons overlaid (circle buttons, white bg).
+Content card: rounded-top-32px, slides up over hero (-mt-8).
+Badge: "Chef's Choice" chip (orange). Food name (headline-lg-mobile). Price (title-lg, primary).
+Rating row: star (filled orange) + 4.8 + review count. Delivery time chip. Calories chip.
+Description: 3-4 lines body text.
+Customization sections:
+  Size: radio chips (Small/Medium/Large).
+  Add-ons: checkboxes with prices (Extra Cheese +$1, Bacon +$2).
+Quantity selector: minus button | count | plus button (orange, pill-shaped).
+Sticky bottom: "Add to Cart — $18.50" full-width orange button.`,
+
+  cart: `# Cart Screen Layout
+Top App Bar: avatar + "Crave" brand + notifications.
+Heading: "Your Cart" (title-lg).
+Cart items list (each item card):
+  80x80 food image | name (title-md), restaurant (body-md, muted) | price | quantity row (−/count/+) | delete icon (trash, muted).
+Order Summary card:
+  Subtotal, Delivery Fee, Discount (green, "SAVE10"), Tax.
+  Divider + Total (title-lg, bold).
+Promo code input: text field + "Apply" button (outlined orange).
+Empty state (when no items): shopping_cart_outlined icon + "Your cart is empty" + "Browse Restaurants" CTA.
+Sticky bottom: "Proceed to Checkout — $32.50" full-width orange pill button.`,
+
+  checkout: `# Checkout Screen Layout
+Sticky App Bar: back arrow + "Checkout" title + notifications.
+Section "Delivery Address": label + "Change" link.
+  Address card: location_on icon (filled, orange) + "Home" label + full address.
+  Delivery notes input: notes icon + "Add delivery notes for the courier…" placeholder.
+Section "Payment Method": radio group.
+  Apple Pay (contactless icon) — checked by default.
+  Mastercard (credit_card icon) + last 4 digits.
+  "Add new card" option.
+Section "Order Summary": item list with names + prices, subtotal, delivery, total.
+Promo code row.
+Bottom: "Place Order — $38.50" sticky orange pill CTA.`,
+
+  tracking: `# Order Tracking Screen Layout
+Sticky App Bar: back arrow + "Crave" brand + notifications + avatar.
+Map view: 397px tall, soft map image with orange delivery route overlay, animated delivery_dining marker.
+Order status card (overlapping map -mt-4):
+  Status header: "Your order is on the way!" (title-lg).
+  Progress stepper: Order Placed ✓ | Preparing ✓ | On the Way (active, orange) | Delivered.
+  ETA chip: "~15 mins away" (orange bg, bold).
+Courier info card: avatar + courier name + star rating + bike icon | Call button (phone_in_talk) + Message button (chat).
+Order details collapse: items summary.
+Bottom: "Help" secondary button.`,
+
+  profile: `# Profile Screen Layout
+Top App Bar: avatar + "Crave" brand + notifications.
+Profile header (centered): large avatar (80px, border-2 primary-container) + edit pencil button overlay + name (title-lg) + email (body-md, muted).
+Stats row: Orders count | Favorites | Reviews — separated by dividers.
+Menu sections (each as rounded card):
+  Account: Edit Profile, Addresses, Payment Methods.
+  Orders: Order History, Track Order.
+  Preferences: Notifications, Language, Dark Mode toggle.
+  Support: Help Center, Privacy Policy, Terms.
+Sign Out button (bottom, destructive red outlined).`,
+};
+
+// ─── TOKEN MANAGEMENT ─────────────────────────────────────────────────────────
+function estimateTokens(text) {
+  return Math.ceil(text.length / 4);
+}
+
+function updateTokenMeter() {
+  const pct = Math.min((usedTokens / MAX_TOKENS) * 100, 100);
+  const bar = document.getElementById('token-bar');
+  const display = document.getElementById('token-display');
+  bar.style.width = pct + '%';
+  bar.style.background = pct < 60 ? 'var(--token-ok)' : pct < 80 ? 'var(--token-warn)' : 'var(--token-bad)';
+  display.textContent = `${(usedTokens/1000).toFixed(1)}k / 90k`;
+}
+
+function recalcTokens() {
+  usedTokens = estimateTokens(buildSystemPrompt());
+  chatHistory.forEach(m => { usedTokens += estimateTokens(m.content); });
+  updateTokenMeter();
+}
+
+// ─── FILE LOADING ─────────────────────────────────────────────────────────────
+function toggleFile(btn) {
+  const key = btn.dataset.file;
+  if (loadedFiles[key]) {
+    delete loadedFiles[key];
+    btn.classList.remove('loaded', 'active');
+  } else {
+    const content = SCREEN_CONTENT[key] || STATIC_CONTENT[key] || '';
+    loadedFiles[key] = { label: FILE_DEFS[key]?.label || key, content };
+    btn.classList.add('loaded');
+  }
+  updateCtxSummary();
+  recalcTokens();
+}
+
+function updateCtxSummary() {
+  const keys = Object.keys(loadedFiles);
+  const summary = document.getElementById('ctx-summary');
+  const chips = document.getElementById('ctx-chips');
+  if (keys.length === 0) {
+    summary.style.display = 'none';
+    return;
+  }
+  summary.style.display = 'block';
+  chips.innerHTML = keys.map(k => `<span class="ctx-chip">${loadedFiles[k].label}</span>`).join('');
+}
+
+function clearContext() {
+  loadedFiles = {};
+  chatHistory = [];
+  document.querySelectorAll('.file-btn').forEach(b => b.classList.remove('loaded', 'active'));
+  updateCtxSummary();
+  recalcTokens();
+  document.getElementById('chat-area').innerHTML = '';
+  document.getElementById('welcome') && null;
+  showWelcome();
+}
+
+function showWelcome() {
+  const area = document.getElementById('chat-area');
+  area.innerHTML = `
+    <div class="welcome" id="welcome">
+      <div class="welcome-icon">🍊</div>
+      <h2>Rapid Fare Dev Assistant</h2>
+      <p>Ask anything about your Flutter app. Load only the screens you need to keep context lean.</p>
+      <div class="suggestion-grid">
+        <div class="suggestion" onclick="sendSuggestion(this)"><strong>Generate HomeScreen widget</strong>Convert the home screen design to Flutter + Riverpod</div>
+        <div class="suggestion" onclick="sendSuggestion(this)"><strong>Auth flow with Firebase</strong>Email/password login + signup with error handling</div>
+        <div class="suggestion" onclick="sendSuggestion(this)"><strong>CartProvider with Riverpod</strong>StateNotifier for add/remove/update cart items</div>
+        <div class="suggestion" onclick="sendSuggestion(this)"><strong>ImageKit integration</strong>Upload and serve food images with transformations</div>
+        <div class="suggestion" onclick="sendSuggestion(this)"><strong>Restaurant Firestore model</strong>Data model + repository layer for restaurants</div>
+        <div class="suggestion" onclick="sendSuggestion(this)"><strong>app_theme.dart</strong>Full Material 3 theme from the Rapid Fare design tokens</div>
+      </div>
+    </div>`;
+}
+
+// ─── SYSTEM PROMPT ────────────────────────────────────────────────────────────
+function buildSystemPrompt() {
+  let parts = [
+    `You are a senior Flutter developer building "Rapid Fare" — a minimalist food delivery app.
+
+## Stack
+- Flutter (latest stable)
+- Riverpod (StateNotifier, Provider, ref.watch/read)
+- Firebase Auth + Firestore + Storage
+- ImageKit for image CDN & transformations
+- GoRouter for navigation
+- Material 3 design system
+
+## Rules
+- Always write production-quality, idiomatic Flutter/Dart code
+- Use const constructors wherever possible
+- Follow the file structure: lib/features/{feature}/screens|providers|models|widgets
+- Use Riverpod StateNotifier for complex state, StateProvider for simple state
+- Use GoRouter for all navigation (no Navigator.push directly)
+- Use CachedNetworkImage with ImageKit URL helpers for all images
+- Handle loading/error states in every provider
+- Use the Rapid Fare design tokens (colors, spacing, radius) — never hardcode values
+
+${DESIGN_SYSTEM}`,
+  ];
+
+  if (Object.keys(loadedFiles).length > 0) {
+    parts.push('\n## Loaded Screen References\n');
+    for (const [key, { label, content }] of Object.entries(loadedFiles)) {
+      parts.push(`### ${label}\n${content}\n`);
+    }
+  }
+
+  return parts.join('\n');
+}
+
+// ─── CHAT ─────────────────────────────────────────────────────────────────────
+function removeWelcome() {
+  const w = document.getElementById('welcome');
+  if (w) w.remove();
+}
+
+function addMessage(role, content, meta = {}) {
+  removeWelcome();
+  const area = document.getElementById('chat-area');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+
+  const avatar = role === 'user' ? '👤' : '🍊';
+  const tokens = meta.tokens ? `<span class="token-badge">~${meta.tokens}t</span>` : '';
+  const ctx = meta.ctxFiles ? `<span class="ctx-badge">+${meta.ctxFiles}</span>` : '';
+
+  div.innerHTML = `
+    <div class="msg-avatar">${avatar}</div>
+    <div>
+      <div class="msg-bubble">${formatContent(content)}</div>
+      <div class="msg-meta">${tokens}${ctx}</div>
+    </div>`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+  return div;
+}
+
+function formatContent(text) {
+  // code blocks
+  text = text.replace(/```(\w+)?\n([\s\S]*?)```/g, (_, lang, code) =>
+    `<pre><code>${escHtml(code.trim())}</code></pre>`);
+  // inline code
+  text = text.replace(/`([^`]+)`/g, (_, c) => `<code>${escHtml(c)}</code>`);
+  // bold
+  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // newlines
+  text = text.replace(/\n/g, '<br>');
+  return text;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function addTyping() {
+  removeWelcome();
+  const area = document.getElementById('chat-area');
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.id = 'typing-indicator';
+  div.innerHTML = `<div class="msg-avatar">🍊</div><div class="msg-bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function removeTyping() {
+  const t = document.getElementById('typing-indicator');
+  if (t) t.remove();
+}
+
+async function sendMessage() {
+  if (isLoading) return;
+  const input = document.getElementById('user-input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+  isLoading = true;
+  document.getElementById('send-btn').disabled = true;
+
+  const ctxFiles = Object.keys(loadedFiles).length;
+  const userTokens = estimateTokens(text);
+  addMessage('user', text, { tokens: userTokens, ctxFiles: ctxFiles > 0 ? `${ctxFiles} files` : null });
+
+  chatHistory.push({ role: 'user', content: text });
+  usedTokens += userTokens;
+  updateTokenMeter();
+
+  addTyping();
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: buildSystemPrompt(),
+        messages: chatHistory,
+      })
+    });
+
+    const data = await response.json();
+    const reply = data.content?.map(b => b.text || '').join('') || 'No response.';
+    const replyTokens = estimateTokens(reply);
+
+    removeTyping();
+    chatHistory.push({ role: 'assistant', content: reply });
+    usedTokens += replyTokens;
+    updateTokenMeter();
+
+    addMessage('assistant', reply, { tokens: replyTokens });
+  } catch (err) {
+    removeTyping();
+    addMessage('assistant', `**Error:** ${err.message}`);
+  }
+
+  isLoading = false;
+  document.getElementById('send-btn').disabled = false;
+}
+
+function sendSuggestion(el) {
+  const input = document.getElementById('user-input');
+  input.value = el.querySelector('strong').textContent + ' — ' + el.lastChild.textContent.trim();
+  sendMessage();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+// init
+recalcTokens();
+</script>
+</body>
+</html>
