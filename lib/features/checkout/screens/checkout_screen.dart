@@ -16,12 +16,16 @@ class _CheckoutState {
   final String deliveryNote;
   final bool isPlacingOrder;
   final String? error;
+  final String addressLine;
+  final String addressLabel;
 
   const _CheckoutState({
-    this.paymentMethod = _PaymentMethod.applePay,
-    this.deliveryNote  = '',
-    this.isPlacingOrder = false,
+    this.paymentMethod    = _PaymentMethod.applePay,
+    this.deliveryNote     = '',
+    this.isPlacingOrder   = false,
     this.error,
+    this.addressLine      = '',
+    this.addressLabel     = 'Home',
   });
 
   _CheckoutState copyWith({
@@ -29,12 +33,17 @@ class _CheckoutState {
     String? deliveryNote,
     bool? isPlacingOrder,
     String? error,
-  }) => _CheckoutState(
-    paymentMethod:   paymentMethod   ?? this.paymentMethod,
-    deliveryNote:    deliveryNote    ?? this.deliveryNote,
-    isPlacingOrder:  isPlacingOrder  ?? this.isPlacingOrder,
-    error:           error,
-  );
+    String? addressLine,
+    String? addressLabel,
+  }) =>
+      _CheckoutState(
+        paymentMethod:  paymentMethod  ?? this.paymentMethod,
+        deliveryNote:   deliveryNote   ?? this.deliveryNote,
+        isPlacingOrder: isPlacingOrder ?? this.isPlacingOrder,
+        error:          error,
+        addressLine:    addressLine    ?? this.addressLine,
+        addressLabel:   addressLabel   ?? this.addressLabel,
+      );
 }
 
 class _CheckoutNotifier extends StateNotifier<_CheckoutState> {
@@ -42,9 +51,9 @@ class _CheckoutNotifier extends StateNotifier<_CheckoutState> {
 
   void setPayment(_PaymentMethod m) =>
       state = state.copyWith(paymentMethod: m);
-
-  void setNote(String note) =>
-      state = state.copyWith(deliveryNote: note);
+  void setNote(String n) => state = state.copyWith(deliveryNote: n);
+  void setAddress(String label, String line) =>
+      state = state.copyWith(addressLabel: label, addressLine: line);
 
   Future<String?> placeOrder({
     required String uid,
@@ -53,15 +62,15 @@ class _CheckoutNotifier extends StateNotifier<_CheckoutState> {
   }) async {
     state = state.copyWith(isPlacingOrder: true, error: null);
     try {
-      const deliveryFee = 0.0;
-      const serviceFee  = 1.50;
-      final total       = subtotal + deliveryFee + serviceFee;
+      const delivery = 0.0;
+      const service  = 1.50;
+      final total    = subtotal + delivery + service;
 
       final ref = await FirebaseFirestore.instance
           .collection('orders')
           .add({
         'uid':         uid,
-        'items':       items.map((i) => {
+        'items': items.map((i) => {
           'foodId':       i.foodId,
           'restaurantId': i.restaurantId,
           'name':         i.name,
@@ -69,16 +78,26 @@ class _CheckoutNotifier extends StateNotifier<_CheckoutState> {
           'quantity':     i.quantity,
           'imageUrl':     i.imageUrl,
         }).toList(),
-        'subtotal':    subtotal,
-        'deliveryFee': deliveryFee,
-        'serviceFee':  serviceFee,
-        'total':       total,
+        'subtotal':      subtotal,
+        'deliveryFee':   delivery,
+        'serviceFee':    service,
+        'total':         total,
         'paymentMethod': state.paymentMethod == _PaymentMethod.applePay
             ? 'Apple Pay' : 'Mastercard',
-        'deliveryNote':  state.deliveryNote,
+        'deliveryAddress': {
+          'label':   state.addressLabel,
+          'address': state.addressLine,
+        },
+        'deliveryNote': state.deliveryNote,
         'status':    'placed',
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      // Also increment totalOrders on the user document
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .update({'totalOrders': FieldValue.increment(1)});
 
       state = state.copyWith(isPlacingOrder: false);
       return ref.id;
@@ -92,8 +111,8 @@ class _CheckoutNotifier extends StateNotifier<_CheckoutState> {
   }
 }
 
-final _checkoutProvider =
-    StateNotifierProvider.autoDispose<_CheckoutNotifier, _CheckoutState>(
+final _checkoutProvider = StateNotifierProvider.autoDispose<
+    _CheckoutNotifier, _CheckoutState>(
   (ref) => _CheckoutNotifier(),
 );
 
@@ -103,8 +122,20 @@ class CheckoutScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cartItems   = ref.watch(cartProvider);
+    final cartItems     = ref.watch(cartProvider);
     final checkoutState = ref.watch(_checkoutProvider);
+
+    // Pre-fill address from Firestore profile when available
+    ref.listen(userProfileProvider, (_, next) {
+      final profile = next.valueOrNull;
+      if (profile != null &&
+          profile.savedAddresses.isNotEmpty &&
+          checkoutState.addressLine.isEmpty) {
+        final first = profile.savedAddresses.first;
+        ref.read(_checkoutProvider.notifier)
+            .setAddress(first.label, first.address);
+      }
+    });
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -119,29 +150,19 @@ class CheckoutScreen extends ConsumerWidget {
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(
-                      AppTheme.marginMobile, AppTheme.spaceLg,
-                      AppTheme.marginMobile, 120,
-                    ),
+                        AppTheme.marginMobile, AppTheme.spaceLg,
+                        AppTheme.marginMobile, 120),
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Delivery address
-                        _DeliveryAddressSection(),
+                        _DeliverySection(),
                         const SizedBox(height: AppTheme.spaceLg),
-
-                        // Payment method
-                        _PaymentMethodSection(),
+                        _PaymentSection(),
                         const SizedBox(height: AppTheme.spaceLg),
-
-                        // Order summary
-                        _OrderSummarySection(items: cartItems),
-
-                        // Error
+                        _SummarySection(items: cartItems),
                         if (checkoutState.error != null) ...[
                           const SizedBox(height: AppTheme.spaceMd),
-                          _ErrorBanner(
-                              message: checkoutState.error!),
+                          _ErrorBanner(message: checkoutState.error!),
                         ],
                       ],
                     ),
@@ -150,16 +171,11 @@ class CheckoutScreen extends ConsumerWidget {
               ],
             ),
           ),
-
-          // Place Order button pinned at bottom
           Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
+            bottom: 0, left: 0, right: 0,
             child: _PlaceOrderButton(
               isLoading: checkoutState.isPlacingOrder,
-              onPressed: () =>
-                  _handlePlaceOrder(context, ref, cartItems),
+              onPressed: () => _onPlace(context, ref, cartItems),
             ),
           ),
         ],
@@ -167,27 +183,17 @@ class CheckoutScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _handlePlaceOrder(
-    BuildContext context,
-    WidgetRef ref,
-    List<CartItem> items,
-  ) async {
+  Future<void> _onPlace(BuildContext context, WidgetRef ref,
+      List<CartItem> items) async {
     final uid = ref.read(currentUidProvider);
-    if (uid == null) {
-      context.go(AppRoutes.login);
-      return;
-    }
+    if (uid == null) { context.go(AppRoutes.login); return; }
     if (items.isEmpty) return;
-
     final subtotal = ref.read(cartSubtotalProvider);
-    final orderId  = await ref
+    final orderId = await ref
         .read(_checkoutProvider.notifier)
         .placeOrder(uid: uid, items: items, subtotal: subtotal);
-
     if (orderId != null && context.mounted) {
-      // Clear the cart
       ref.read(cartProvider.notifier).clearCart();
-      // Go to tracking screen
       context.go(AppRoutes.tracking);
     }
   }
@@ -198,10 +204,8 @@ class _AppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTheme.spaceSm, AppTheme.spaceSm,
-        AppTheme.marginMobile, AppTheme.spaceSm,
-      ),
+      padding: const EdgeInsets.fromLTRB(AppTheme.spaceSm,
+          AppTheme.spaceSm, AppTheme.marginMobile, AppTheme.spaceSm),
       child: Row(
         children: [
           IconButton(
@@ -209,32 +213,34 @@ class _AppBar extends StatelessWidget {
             color: AppTheme.onSurface,
             onPressed: () => context.pop(),
           ),
-          Text(
-            'Checkout',
-            style: AppTheme.headlineLgMobile.copyWith(
-              color: AppTheme.primary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Text('Checkout',
+              style: AppTheme.headlineLgMobile.copyWith(
+                  color: AppTheme.primary, fontWeight: FontWeight.w700)),
         ],
       ),
     );
   }
 }
 
-// ── Delivery address ───────────────────────────────────────────────────────────
-class _DeliveryAddressSection extends ConsumerWidget {
+// ── Delivery section with EDITABLE address ─────────────────────────────────────
+class _DeliverySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final state   = ref.watch(_checkoutProvider);
     final profile = ref.watch(userProfileProvider).valueOrNull;
-    final address = (profile?.savedAddresses.isNotEmpty ?? false)
-        ? profile!.savedAddresses.first
-        : null;
+
+    final displayLabel = state.addressLabel.isNotEmpty
+        ? state.addressLabel
+        : 'Home';
+    final displayAddr = state.addressLine.isNotEmpty
+        ? state.addressLine
+        : (profile?.savedAddresses.isNotEmpty == true
+            ? profile!.savedAddresses.first.address
+            : 'Tap to add delivery address');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Header row
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -242,7 +248,8 @@ class _DeliveryAddressSection extends ConsumerWidget {
                 style: AppTheme.titleMd
                     .copyWith(color: AppTheme.onSurface)),
             TextButton(
-              onPressed: () {},
+              onPressed: () =>
+                  _showAddressPicker(context, ref, profile),
               style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
                   foregroundColor: AppTheme.primary),
@@ -252,110 +259,216 @@ class _DeliveryAddressSection extends ConsumerWidget {
             ),
           ],
         ),
-
         const SizedBox(height: AppTheme.spaceSm),
 
         // Address card
-        Container(
-          padding: const EdgeInsets.all(AppTheme.spaceMd),
-          decoration: BoxDecoration(
-            color: AppTheme.cardSurface,
-            borderRadius:
-                BorderRadius.circular(AppTheme.radiusLg),
-            boxShadow: AppTheme.cardShadow,
-          ),
-          child: Row(
-            children: [
-              // Icon
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(
-                      AppTheme.radiusMd),
+        GestureDetector(
+          onTap: () => _showAddressPicker(context, ref, profile),
+          child: Container(
+            padding: const EdgeInsets.all(AppTheme.spaceMd),
+            decoration: BoxDecoration(
+              color: AppTheme.cardSurface,
+              borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+              boxShadow: AppTheme.cardShadow,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48, height: 48,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceContainer,
+                    borderRadius:
+                        BorderRadius.circular(AppTheme.radiusMd),
+                  ),
+                  child: const Icon(Icons.location_on_rounded,
+                      color: AppTheme.primary, size: 24),
                 ),
-                child: const Icon(Icons.location_on_rounded,
-                    color: AppTheme.primary, size: 24),
-              ),
-
-              const SizedBox(width: AppTheme.spaceMd),
-
-              // Address text
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      address?.label ?? 'Home',
-                      style: AppTheme.titleMd.copyWith(
-                          color: AppTheme.onSurface),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      address?.address ??
-                          '4521 Oakwood Avenue, Apt 4B\nLagos, Nigeria',
-                      style: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.onSurfaceVariant),
-                    ),
-                  ],
+                const SizedBox(width: AppTheme.spaceMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(displayLabel,
+                          style: AppTheme.titleMd
+                              .copyWith(color: AppTheme.onSurface)),
+                      const SizedBox(height: 2),
+                      Text(displayAddr,
+                          style: AppTheme.bodyMd.copyWith(
+                              color: AppTheme.onSurfaceVariant),
+                          maxLines: 2),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const Icon(Icons.edit_rounded,
+                    color: AppTheme.primary, size: 18),
+              ],
+            ),
           ),
         ),
 
         const SizedBox(height: AppTheme.spaceMd),
 
-        // Delivery note input
-        Consumer(builder: (_, ref, __) {
-          return Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surfaceContainer,
-              borderRadius:
-                  BorderRadius.circular(AppTheme.radiusMd),
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTheme.spaceMd,
-              vertical: AppTheme.spaceXs,
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.notes_rounded,
-                    color: AppTheme.secondary, size: 20),
-                const SizedBox(width: AppTheme.spaceSm),
-                Expanded(
-                  child: TextField(
-                    onChanged: (v) => ref
-                        .read(_checkoutProvider.notifier)
-                        .setNote(v),
-                    style: AppTheme.bodyMd
-                        .copyWith(color: AppTheme.onSurface),
-                    decoration: InputDecoration(
-                      hintText: 'Add delivery note...',
-                      hintStyle: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.secondary),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                          vertical: AppTheme.spaceSm),
-                      fillColor: Colors.transparent,
-                      filled: false,
-                    ),
+        // Delivery note
+        Container(
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          ),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppTheme.spaceMd, vertical: AppTheme.spaceXs),
+          child: Row(
+            children: [
+              const Icon(Icons.notes_rounded,
+                  color: AppTheme.secondary, size: 20),
+              const SizedBox(width: AppTheme.spaceSm),
+              Expanded(
+                child: TextField(
+                  onChanged: (v) =>
+                      ref.read(_checkoutProvider.notifier).setNote(v),
+                  style: AppTheme.bodyMd
+                      .copyWith(color: AppTheme.onSurface),
+                  decoration: InputDecoration(
+                    hintText: 'Add delivery note (gate code, etc.)...',
+                    hintStyle: AppTheme.bodyMd
+                        .copyWith(color: AppTheme.secondary),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                        vertical: AppTheme.spaceSm),
+                    fillColor: Colors.transparent,
+                    filled: false,
                   ),
                 ),
-              ],
-            ),
-          );
-        }),
+              ),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+
+  void _showAddressPicker(BuildContext context, WidgetRef ref,
+      dynamic profile) {
+    final labelCtrl   = TextEditingController();
+    final addressCtrl = TextEditingController();
+    final current     = ref.read(_checkoutProvider);
+    labelCtrl.text   = current.addressLabel;
+    addressCtrl.text = current.addressLine;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceContainerLowest,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusLg)),
+      ),
+      builder: (_) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppTheme.marginMobile, AppTheme.spaceLg,
+          AppTheme.marginMobile,
+          AppTheme.spaceLg + MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Delivery Address',
+                style: AppTheme.titleLg
+                    .copyWith(color: AppTheme.onSurface)),
+            const SizedBox(height: AppTheme.spaceLg),
+
+            // Saved addresses as quick-select chips
+            if (profile?.savedAddresses?.isNotEmpty == true) ...[
+              Text('Saved addresses',
+                  style: AppTheme.labelLg
+                      .copyWith(color: AppTheme.secondary)),
+              const SizedBox(height: AppTheme.spaceSm),
+              Wrap(
+                spacing: AppTheme.spaceSm,
+                children: [
+                  for (final addr in profile!.savedAddresses)
+                    GestureDetector(
+                      onTap: () {
+                        labelCtrl.text   = addr.label;
+                        addressCtrl.text = addr.address;
+                      },
+                      child: Chip(
+                        label: Text(addr.label),
+                        avatar: const Icon(
+                            Icons.location_on_rounded, size: 16),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppTheme.spaceLg),
+            ],
+
+            // Label field
+            TextFormField(
+              controller: labelCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Label (e.g. Home, Work)',
+                prefixIcon: Icon(Icons.label_outline_rounded, size: 20),
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceMd),
+
+            // Address field
+            TextFormField(
+              controller: addressCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Full address',
+                prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+
+            // Save button
+            SizedBox(
+              width: double.infinity, height: 52,
+              child: ElevatedButton(
+                onPressed: () async {
+                  final label   = labelCtrl.text.trim();
+                  final address = addressCtrl.text.trim();
+                  if (address.isEmpty) return;
+
+                  // Update checkout state
+                  ref.read(_checkoutProvider.notifier)
+                      .setAddress(label.isEmpty ? 'Home' : label, address);
+
+                  // Save to Firestore so it persists
+                  final uid = ref.read(currentUidProvider);
+                  if (uid != null) {
+                    await FirebaseFirestore.instance
+                        .collection('users')
+                        .doc(uid)
+                        .update({
+                      'savedAddresses': FieldValue.arrayUnion([{
+                        'id':      DateTime.now().millisecondsSinceEpoch.toString(),
+                        'label':   label.isEmpty ? 'Home' : label,
+                        'address': address,
+                      }])
+                    });
+                  }
+
+                  if (context.mounted) Navigator.pop(context);
+                },
+                child: const Text('Use this address'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-// ── Payment method ─────────────────────────────────────────────────────────────
-class _PaymentMethodSection extends ConsumerWidget {
+// ── Payment section ────────────────────────────────────────────────────────────
+class _PaymentSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(_checkoutProvider).paymentMethod;
@@ -364,35 +477,27 @@ class _PaymentMethodSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Payment Method',
-            style: AppTheme.titleMd
-                .copyWith(color: AppTheme.onSurface)),
+            style: AppTheme.titleMd.copyWith(color: AppTheme.onSurface)),
         const SizedBox(height: AppTheme.spaceMd),
-
-        // Apple Pay option
-        _PaymentOption(
+        _PayOption(
           icon: Icons.phone_iphone_rounded,
           iconBg: AppTheme.onSurface,
           iconColor: AppTheme.background,
           title: 'Apple Pay',
           subtitle: null,
           isSelected: selected == _PaymentMethod.applePay,
-          onTap: () => ref
-              .read(_checkoutProvider.notifier)
+          onTap: () => ref.read(_checkoutProvider.notifier)
               .setPayment(_PaymentMethod.applePay),
         ),
-
         const SizedBox(height: AppTheme.spaceSm),
-
-        // Mastercard option
-        _PaymentOption(
+        _PayOption(
           icon: Icons.credit_card_rounded,
           iconBg: AppTheme.secondaryContainer,
           iconColor: AppTheme.secondary,
           title: 'Mastercard',
           subtitle: '•••• 4242',
           isSelected: selected == _PaymentMethod.card,
-          onTap: () => ref
-              .read(_checkoutProvider.notifier)
+          onTap: () => ref.read(_checkoutProvider.notifier)
               .setPayment(_PaymentMethod.card),
         ),
       ],
@@ -400,22 +505,17 @@ class _PaymentMethodSection extends ConsumerWidget {
   }
 }
 
-class _PaymentOption extends StatelessWidget {
+class _PayOption extends StatelessWidget {
   final IconData icon;
-  final Color iconBg;
-  final Color iconColor;
+  final Color iconBg, iconColor;
   final String title;
   final String? subtitle;
   final bool isSelected;
   final VoidCallback onTap;
-
-  const _PaymentOption({
-    required this.icon,
-    required this.iconBg,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.isSelected,
+  const _PayOption({
+    required this.icon, required this.iconBg,
+    required this.iconColor, required this.title,
+    required this.subtitle, required this.isSelected,
     required this.onTap,
   });
 
@@ -428,33 +528,24 @@ class _PaymentOption extends StatelessWidget {
         padding: const EdgeInsets.all(AppTheme.spaceMd),
         decoration: BoxDecoration(
           color: AppTheme.cardSurface,
-          borderRadius:
-              BorderRadius.circular(AppTheme.radiusLg),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
           border: Border.all(
-            color: isSelected
-                ? AppTheme.primary
-                : Colors.transparent,
+            color: isSelected ? AppTheme.primary : Colors.transparent,
             width: 1.5,
           ),
           boxShadow: AppTheme.cardShadow,
         ),
         child: Row(
           children: [
-            // Icon box
             Container(
-              width: 40,
-              height: 40,
+              width: 40, height: 40,
               decoration: BoxDecoration(
-                color: iconBg,
-                borderRadius: BorderRadius.circular(
-                    AppTheme.radiusMd),
-              ),
+                  color: iconBg,
+                  borderRadius:
+                      BorderRadius.circular(AppTheme.radiusMd)),
               child: Icon(icon, color: iconColor, size: 22),
             ),
-
             const SizedBox(width: AppTheme.spaceMd),
-
-            // Title + subtitle
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,12 +560,9 @@ class _PaymentOption extends StatelessWidget {
                 ],
               ),
             ),
-
-            // Radio dot
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              width: 22,
-              height: 22,
+              width: 22, height: 22,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
@@ -483,9 +571,7 @@ class _PaymentOption extends StatelessWidget {
                       : AppTheme.outlineVariant,
                   width: 2,
                 ),
-                color: isSelected
-                    ? AppTheme.primary
-                    : Colors.transparent,
+                color: isSelected ? AppTheme.primary : Colors.transparent,
               ),
               child: isSelected
                   ? const Icon(Icons.check_rounded,
@@ -500,102 +586,64 @@ class _PaymentOption extends StatelessWidget {
 }
 
 // ── Order summary ──────────────────────────────────────────────────────────────
-class _OrderSummarySection extends ConsumerWidget {
+class _SummarySection extends ConsumerWidget {
   final List<CartItem> items;
-  const _OrderSummarySection({required this.items});
+  const _SummarySection({required this.items});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final subtotal   = ref.watch(cartSubtotalProvider);
-    const delivery   = 0.0;
-    const service    = 1.50;
-    final total      = subtotal + delivery + service;
+    final subtotal = ref.watch(cartSubtotalProvider);
+    const delivery = 0.0;
+    const service  = 1.50;
+    final total    = subtotal + delivery + service;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Order Summary',
-            style: AppTheme.titleMd
-                .copyWith(color: AppTheme.onSurface)),
-
+            style: AppTheme.titleMd.copyWith(color: AppTheme.onSurface)),
         const SizedBox(height: AppTheme.spaceMd),
-
         Container(
           decoration: BoxDecoration(
             color: AppTheme.cardSurface,
-            borderRadius:
-                BorderRadius.circular(AppTheme.radiusLg),
+            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
             boxShadow: AppTheme.cardShadow,
           ),
           child: Column(
             children: [
-              // Item rows
-              ...items.asMap().entries.map((entry) {
-                final i    = entry.key;
-                final item = entry.value;
-                return Column(
-                  children: [
-                    if (i > 0)
-                      const Divider(
-                          height: 1,
-                          color: AppTheme.surfaceContainerHigh),
-                    _OrderItemRow(item: item),
-                  ],
-                );
-              }),
-
-              // Totals
-              const Divider(
-                  height: 1,
-                  color: AppTheme.surfaceContainerHigh),
-
+              ...items.asMap().entries.map((e) => Column(
+                    children: [
+                      if (e.key > 0)
+                        const Divider(
+                            height: 1,
+                            color: AppTheme.surfaceContainerHigh),
+                      _ItemRow(item: e.value),
+                    ],
+                  )),
+              const Divider(height: 1, color: AppTheme.surfaceContainerHigh),
               Padding(
                 padding: const EdgeInsets.all(AppTheme.spaceMd),
                 child: Column(
                   children: [
-                    _TotalRow(
-                      label: 'Subtotal',
-                      value:
-                          '\$${subtotal.toStringAsFixed(2)}',
-                      labelStyle: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.onSurfaceVariant),
-                      valueStyle: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.onSurfaceVariant),
-                    ),
+                    _TotalRow('Subtotal',
+                        '\$${subtotal.toStringAsFixed(2)}',
+                        AppTheme.onSurfaceVariant, AppTheme.onSurfaceVariant),
                     const SizedBox(height: AppTheme.spaceXs),
-                    _TotalRow(
-                      label: 'Delivery Fee',
-                      value: 'Free',
-                      labelStyle: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.onSurfaceVariant),
-                      valueStyle: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.tertiary,
-                          fontWeight: FontWeight.w600),
-                    ),
+                    _TotalRow('Delivery Fee', 'Free',
+                        AppTheme.onSurfaceVariant, AppTheme.tertiary),
                     const SizedBox(height: AppTheme.spaceXs),
-                    _TotalRow(
-                      label: 'Service Fee',
-                      value: '\$${service.toStringAsFixed(2)}',
-                      labelStyle: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.onSurfaceVariant),
-                      valueStyle: AppTheme.bodyMd.copyWith(
-                          color: AppTheme.onSurfaceVariant),
+                    _TotalRow('Service Fee',
+                        '\$${service.toStringAsFixed(2)}',
+                        AppTheme.onSurfaceVariant, AppTheme.onSurfaceVariant),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(
+                          vertical: AppTheme.spaceSm),
+                      child: Divider(color: AppTheme.outlineVariant),
                     ),
-                    const SizedBox(height: AppTheme.spaceSm),
-                    const Divider(
-                        color: AppTheme.outlineVariant),
-                    const SizedBox(height: AppTheme.spaceSm),
-                    _TotalRow(
-                      label: 'Total',
-                      value:
-                          '\$${total.toStringAsFixed(2)}',
-                      labelStyle: AppTheme.titleLg.copyWith(
-                          color: AppTheme.onSurface,
-                          fontWeight: FontWeight.w700),
-                      valueStyle: AppTheme.titleLg.copyWith(
-                          color: AppTheme.primary,
-                          fontWeight: FontWeight.w700),
-                    ),
+                    _TotalRow('Total',
+                        '\$${total.toStringAsFixed(2)}',
+                        AppTheme.onSurface, AppTheme.primary,
+                        bold: true),
                   ],
                 ),
               ),
@@ -607,74 +655,36 @@ class _OrderSummarySection extends ConsumerWidget {
   }
 }
 
-class _OrderItemRow extends StatelessWidget {
+class _ItemRow extends StatelessWidget {
   final CartItem item;
-  const _OrderItemRow({required this.item});
+  const _ItemRow({required this.item});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(AppTheme.spaceMd),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Image
           ClipRRect(
-            borderRadius:
-                BorderRadius.circular(AppTheme.radiusMd),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
             child: item.imageUrl.isEmpty
-                ? Container(
-                    width: 64,
-                    height: 64,
+                ? Container(width: 56, height: 56,
                     color: AppTheme.surfaceContainer,
                     child: const Icon(Icons.fastfood_rounded,
-                        size: 24, color: AppTheme.secondary),
-                  )
+                        size: 24, color: AppTheme.secondary))
                 : Image.network(item.imageUrl,
-                    width: 64, height: 64, fit: BoxFit.cover),
+                    width: 56, height: 56, fit: BoxFit.cover),
           ),
-
           const SizedBox(width: AppTheme.spaceMd),
-
-          // Info
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment:
-                      MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${item.quantity}x ${item.name}',
-                        style: AppTheme.titleMd.copyWith(
-                            color: AppTheme.onSurface),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Text(
-                      item.formattedLineTotal,
-                      style: AppTheme.titleMd.copyWith(
-                          color: AppTheme.onSurface),
-                    ),
-                  ],
-                ),
-                if (item.customization != null &&
-                    item.customization!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    item.customization!,
-                    style: AppTheme.bodyMd.copyWith(
-                        color: AppTheme.onSurfaceVariant),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ],
-            ),
+            child: Text('${item.quantity}× ${item.name}',
+                style: AppTheme.titleMd
+                    .copyWith(color: AppTheme.onSurface),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
+          Text(item.formattedLineTotal,
+              style: AppTheme.titleMd
+                  .copyWith(color: AppTheme.onSurface)),
         ],
       ),
     );
@@ -682,25 +692,25 @@ class _OrderItemRow extends StatelessWidget {
 }
 
 class _TotalRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final TextStyle labelStyle;
-  final TextStyle valueStyle;
-
-  const _TotalRow({
-    required this.label,
-    required this.value,
-    required this.labelStyle,
-    required this.valueStyle,
-  });
+  final String label, value;
+  final Color labelColor, valueColor;
+  final bool bold;
+  const _TotalRow(this.label, this.value,
+      this.labelColor, this.valueColor,
+      {this.bold = false});
 
   @override
   Widget build(BuildContext context) {
+    final style = bold ? FontWeight.w700 : FontWeight.w400;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: labelStyle),
-        Text(value, style: valueStyle),
+        Text(label,
+            style: AppTheme.bodyLg.copyWith(
+                color: labelColor, fontWeight: style)),
+        Text(value,
+            style: AppTheme.bodyLg.copyWith(
+                color: valueColor, fontWeight: style)),
       ],
     );
   }
@@ -717,22 +727,18 @@ class _PlaceOrderButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.fromLTRB(
+        AppTheme.marginMobile, AppTheme.spaceMd,
         AppTheme.marginMobile,
-        AppTheme.spaceMd,
-        AppTheme.marginMobile,
-        AppTheme.spaceMd +
-            MediaQuery.of(context).padding.bottom,
+        AppTheme.spaceMd + MediaQuery.of(context).padding.bottom,
       ),
       decoration: BoxDecoration(
         color: AppTheme.background,
         border: const Border(
-          top: BorderSide(
-              color: AppTheme.surfaceContainerHigh, width: 1),
-        ),
+            top: BorderSide(
+                color: AppTheme.surfaceContainerHigh, width: 1)),
       ),
       child: SizedBox(
-        width: double.infinity,
-        height: 56,
+        width: double.infinity, height: 56,
         child: ElevatedButton(
           onPressed: isLoading ? null : onPressed,
           style: ElevatedButton.styleFrom(
@@ -742,14 +748,9 @@ class _PlaceOrderButton extends StatelessWidget {
             elevation: 0,
           ),
           child: isLoading
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
+              ? const SizedBox(width: 22, height: 22,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: AppTheme.onPrimary,
-                  ),
-                )
+                      strokeWidth: 2.5, color: AppTheme.onPrimary))
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -767,7 +768,6 @@ class _PlaceOrderButton extends StatelessWidget {
   }
 }
 
-// ── Error banner ───────────────────────────────────────────────────────────────
 class _ErrorBanner extends StatelessWidget {
   final String message;
   const _ErrorBanner({required this.message});
@@ -776,59 +776,39 @@ class _ErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppTheme.spaceMd,
-        vertical: AppTheme.spaceSm,
-      ),
+          horizontal: AppTheme.spaceMd, vertical: AppTheme.spaceSm),
       decoration: BoxDecoration(
         color: AppTheme.errorContainer,
-        borderRadius:
-            BorderRadius.circular(AppTheme.radiusMd),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded,
-              color: AppTheme.error, size: 18),
-          const SizedBox(width: AppTheme.spaceSm),
-          Expanded(
-            child: Text(message,
-                style: AppTheme.bodyMd
-                    .copyWith(color: AppTheme.onErrorContainer)),
-          ),
-        ],
-      ),
+      child: Row(children: [
+        const Icon(Icons.error_outline_rounded,
+            color: AppTheme.error, size: 18),
+        const SizedBox(width: AppTheme.spaceSm),
+        Expanded(child: Text(message,
+            style: AppTheme.bodyMd
+                .copyWith(color: AppTheme.onErrorContainer))),
+      ]),
     );
   }
 }
 
-// ── Ambient blobs ──────────────────────────────────────────────────────────────
 class _AmbientBlobs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: Stack(children: [
         Positioned(
-          top: MediaQuery.of(context).size.height * 0.08,
-          right: -40,
-          child: Container(
-            width: 200,
-            height: 200,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppTheme.primary.withAlpha(13),
-            ),
-          ),
+          top: MediaQuery.of(context).size.height * 0.08, right: -40,
+          child: Container(width: 200, height: 200,
+              decoration: BoxDecoration(shape: BoxShape.circle,
+                  color: AppTheme.primary.withAlpha(13))),
         ),
         Positioned(
-          bottom: MediaQuery.of(context).size.height * 0.18,
-          left: -60,
-          child: Container(
-            width: 240,
-            height: 240,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppTheme.tertiary.withAlpha(13),
-            ),
-          ),
+          bottom: MediaQuery.of(context).size.height * 0.18, left: -60,
+          child: Container(width: 240, height: 240,
+              decoration: BoxDecoration(shape: BoxShape.circle,
+                  color: AppTheme.tertiary.withAlpha(13))),
         ),
       ]),
     );
